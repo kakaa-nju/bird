@@ -479,7 +479,9 @@ log_switch(int initial, list *logs, const char *new_syslog_name)
 
   if (current_syslog_name)
   {
+#ifndef DETSIM_ADAPT
     closelog();
+#endif
     xfree(current_syslog_name);
     current_syslog_name = NULL;
   }
@@ -487,7 +489,9 @@ log_switch(int initial, list *logs, const char *new_syslog_name)
   if (new_syslog_name)
   {
     current_syslog_name = xstrdup(new_syslog_name);
+#ifndef DETSIM_ADAPT
     openlog(current_syslog_name, LOG_CONS | LOG_NDELAY, LOG_DAEMON);
+#endif
   }
 
 #endif

@@ -827,7 +827,12 @@ signal_init(void)
  *	Parsing of command-line arguments
  */
 
+#ifdef DETSIM_ADAPT
+static const char *detsim_iface_spec;
+static char *opt_list = "bc:dD:ps:P:u:g:flRhI:";
+#else
 static char *opt_list = "bc:dD:ps:P:u:g:flRh";
+#endif
 int parse_and_exit;
 char *bird_name;
 static char *use_user;
@@ -991,6 +996,11 @@ parse_args(int argc, char **argv)
       case 'R':
 	graceful_restart_recovery();
 	break;
+#ifdef DETSIM_ADAPT
+      case 'I':
+	detsim_iface_spec = optarg;
+	break;
+#endif
       case 'h':
 	display_help();
 	break;
@@ -1040,8 +1050,16 @@ main(int argc, char **argv)
 
   if (!parse_and_exit)
   {
+#ifdef DETSIM_ADAPT
+    if (path_control_socket && *path_control_socket && strcmp(path_control_socket, "none") != 0)
+    {
+      test_old_bird(path_control_socket);
+      cli_init_unix(use_uid, use_gid);
+    }
+#else
     test_old_bird(path_control_socket);
     cli_init_unix(use_uid, use_gid);
+#endif
   }
 
   if (use_gid)
@@ -1082,6 +1100,45 @@ main(int argc, char **argv)
   signal_init();
 
   config_commit(conf, RECONFIG_HARD, 0);
+
+#ifdef DETSIM_ADAPT
+  if (detsim_iface_spec && *detsim_iface_spec)
+  {
+    /* Format: name:ip/prefixlen, e.g. eth0:192.168.0.1/24 */
+    char buf[128];
+    strncpy(buf, detsim_iface_spec, sizeof(buf) - 1);
+    buf[sizeof(buf) - 1] = 0;
+    char *colon = strchr(buf, ':');
+    char *slash = colon ? strchr(colon + 1, '/') : NULL;
+    if (!colon || !slash)
+      die("Invalid -I spec '%s' (expected name:ip/pxlen)", detsim_iface_spec);
+    *colon = 0;
+    *slash = 0;
+    ip4_addr ip4;
+    if (!ip4_pton(colon + 1, &ip4))
+      die("Invalid IPv4 address '%s' in -I", colon + 1);
+    int pxlen = atoi(slash + 1);
+    if (pxlen < 0 || pxlen > 32)
+      die("Invalid prefix length '%s' in -I", slash + 1);
+
+    if_start_update();
+    struct iface f = {};
+    strncpy(f.name, buf, sizeof(f.name) - 1);
+    f.index = 2;
+    f.mtu = 1500;
+    f.flags = IF_UP | IF_ADMIN_UP | IF_LINK_UP | IF_MULTIACCESS | IF_BROADCAST | IF_MULTICAST;
+    struct iface *iface = if_update(&f);
+
+    struct ifa a = {};
+    a.iface = iface;
+    a.ip = ipa_from_ip4(ip4);
+    net_fill_ip4(&a.prefix, ip4_and(ip4, ip4_mkmask(pxlen)), pxlen);
+    a.brd = ipa_from_ip4(ip4_or(ip4, ip4_not(ip4_mkmask(pxlen))));
+    a.scope = SCOPE_UNIVERSE;
+    ifa_update(&a);
+    if_end_update();
+  }
+#endif
 
   graceful_restart_init();
 

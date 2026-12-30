@@ -94,6 +94,10 @@ static struct kif_iface_config kif_default_iface = {};
 struct kif_iface_config *
 kif_get_iface_config(struct iface *iface)
 {
+#ifdef DETSIM_ADAPT
+  if (!kif_proto)
+    return &kif_default_iface;
+#endif
   struct kif_config *cf = (void *) (kif_proto->p.cf);
   struct kif_iface_config *ic = (void *) iface_patt_find(&cf->iface_list, iface, NULL);
   return ic ?: &kif_default_iface;
