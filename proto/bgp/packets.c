@@ -4049,7 +4049,7 @@ bgp_rx(sock *sk, uint size)
 	if (pkt_start[i] != 0xff)
 	  {
 	    bgp_error(conn, 1, 1, NULL, 0);
-	    break;
+	    return 0;
 	  }
       len = get_u16(pkt_start+16);
       if ((len < BGP_HEADER_LENGTH) || (len > bgp_max_packet_length(conn)))
