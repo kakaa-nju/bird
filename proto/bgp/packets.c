@@ -623,6 +623,9 @@ bgp_read_capabilities(struct bgp_conn *conn, byte *pos, int len)
 	}
       }
 
+      if (i < cl)
+	break;
+
       for (i = 0; i < cl; i += 4)
       {
 	af = get_af3(pos+2+i);
